@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM Gateway · Playground</title>
+<style>
+:root {color-scheme:dark;font:16px system-ui;background:#111827;color:#e5e7eb}
+body {max-width:900px;margin:48px auto;padding:0 24px} h1{font-size:36px;margin-bottom:8px}
+p {color:#aab7ca;line-height:1.6} section{background:#1c2638;border:1px solid #344155;border-radius:14px;padding:24px;margin:20px 0}
+label{display:block;margin:14px 0 8px}textarea,input,select,button{font:inherit;border-radius:8px;border:1px solid #4b5a70;padding:12px;background:#111827;color:inherit;box-sizing:border-box}
+textarea{width:100%;resize:vertical}button{background:#75e0bb;color:#10251d;font-weight:650;cursor:pointer}button:disabled{opacity:.5} pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+.row{display:flex;gap:18px;align-items:center;flex-wrap:wrap}a{color:#75e0bb}#status{color:#75e0bb}small{color:#aab7ca}
+</style>
+<h1>LLM Gateway</h1><p>A playground for learning model routing, caching, and guardrails.</p>
+<p id="status" role="status">Checking gateway…</p>
+<section>
+<form id="chat">
+<label for="prompt">Prompt</label><textarea id="prompt" rows="5" maxlength="4000" required>Explain why a cache key should include the model name.</textarea>
+<label for="route">Which route? You choose; the gateway selects its assigned model.</label><select id="route"><option>fast</option><option>quality</option></select>
+<p><button id="send">Send request</button> <a href="/docs">API documentation</a></p>
+</form><small>Prompts are sent to OpenRouter and its model provider in real mode. Use sample data.</small>
+</section>
+<section aria-live="polite"><h2>Answer</h2><pre id="answer">Send a request to begin.</pre><h2>What happened?</h2><p id="explanation">No requests yet.</p><details><summary>See the response fields</summary><pre id="trace"></pre></details></section>
+<p>Flow: check question → choose model → check saved answers → ask model if needed → check answer → return.</p>
+<p>Try the same request twice within 60 seconds. Then try an email address to see the example guardrail. In real mode both routes initially use the same free router; their labels do not guarantee speed or quality.</p>
+<script>
+const el = id => document.getElementById(id);
+fetch('/health').then(r=>r.json()).then(d=>{el('status').textContent=`Provider: ${d.provider} · Configured: ${d.configured}`}).catch(()=>{el('status').textContent='Gateway unavailable'});
+el('chat').addEventListener('submit',async event=>{
+ event.preventDefault();el('send').disabled=true;el('answer').textContent='Waiting for model…';el('trace').textContent='';el('explanation').textContent='Checking your request…';
+ try{
+  const response=await fetch('/v1/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:el('prompt').value,route:el('route').value})});
+  const data=await response.json();
+  if(!response.ok) throw new Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail));
+  const {answer,...trace}=data;el('answer').textContent=answer;el('trace').textContent=JSON.stringify(trace,null,2);
+  el('explanation').textContent=`Your question passed the input rule. You chose ${data.route}; the gateway selected ${data.model}. ${data.cache_hit?'A saved answer was found. The model was not called.':'No saved answer was found. The model was called and its approved answer was saved.'} The answer passed the output rule. ${data.simulated?'This answer is simulated.':'This answer came from a real model.'}`;
+ }catch(error){el('answer').textContent=error.message;el('explanation').textContent='The request stopped because of the error above.'}finally{el('send').disabled=false}
+});
+</script>
+</html>
